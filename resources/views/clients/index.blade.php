@@ -1,8 +1,9 @@
 <x-app-layout>
     <x-slot name="header">
+        @php($authUser = Auth::user())
         <div class="flex items-center justify-between">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-                {{ Auth::user()->isResponsible() && !Auth::user()->isAdmin() ? __('Mis clientes') : __('Clientes') }}
+                {{ $authUser?->hasFullClientAccess() ? __('Clientes') : __('Mis clientes') }}
             </h2>
             @can('create', App\Models\Client::class)
                 <a href="{{ route('clients.create') }}" class="text-sm font-medium text-indigo-600 hover:text-indigo-900">
@@ -87,7 +88,6 @@
         </div>
     </div>
 </x-app-layout>
-
 
 
 

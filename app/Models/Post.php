@@ -29,5 +29,24 @@ class Post extends Model
     {
         return $this->hasMany(WeaponPostAssignment::class);
     }
-}
 
+    public function patrolVisits()
+    {
+        return $this->hasMany(PatrolVisit::class);
+    }
+
+    public function patrolTasks()
+    {
+        return $this->hasMany(PatrolVisitTask::class);
+    }
+
+    public function workerAssignments()
+    {
+        return $this->hasMany(WorkerPostAssignment::class);
+    }
+
+    public function activeWorkerAssignments()
+    {
+        return $this->hasMany(WorkerPostAssignment::class)->where('is_active', true);
+    }
+}

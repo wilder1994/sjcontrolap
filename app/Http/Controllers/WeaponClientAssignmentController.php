@@ -30,9 +30,8 @@ class WeaponClientAssignmentController extends Controller
         $clientId = (int) $data['client_id'];
         $responsibleUser = null;
 
-        if ($user->isResponsible() && !$user->isAdmin()) {
-            $inPortfolio = $user->clients()->whereKey($clientId)->exists();
-            if (!$inPortfolio) {
+        if (!$user->isAdmin()) {
+            if (!$user->canAccessClient($clientId)) {
                 return back()->withErrors(['client_id' => 'El cliente no pertenece a sus asignaciones.'])->withInput();
             }
             $responsibleUser = $user;
@@ -40,9 +39,8 @@ class WeaponClientAssignmentController extends Controller
 
         if ($user->isAdmin()) {
             $responsibleUser = User::query()
-                ->whereIn('role', ['RESPONSABLE', 'ADMIN'])
+                ->withAnyModuleAccess([User::MODULE_WEAPONS, User::MODULE_CLIENTS])
                 ->whereHas('clients', fn ($query) => $query->whereKey($clientId))
-                ->orderByRaw("CASE WHEN role = 'RESPONSABLE' THEN 0 WHEN role = 'ADMIN' THEN 1 ELSE 2 END")
                 ->orderBy('name')
                 ->first();
         }

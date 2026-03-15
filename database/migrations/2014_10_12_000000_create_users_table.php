@@ -21,7 +21,6 @@ return new class extends Migration
             $table->unsignedBigInteger('position_id')->nullable();
             $table->unsignedBigInteger('responsibility_level_id')->nullable();
             $table->boolean('is_active')->default(true);
-            $table->string('cost_center', 100)->nullable();
             $table->rememberToken();
             $table->timestamps();
         });
@@ -35,4 +34,3 @@ return new class extends Migration
         Schema::dropIfExists('users');
     }
 };
-

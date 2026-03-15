@@ -17,7 +17,7 @@ class PostController extends Controller
             $action = $request->route()?->getActionMethod();
 
             if ($action === 'index') {
-                if (!$user?->isAdmin() && !$user?->isResponsible() && !$user?->isAuditor()) {
+                if (!$user?->canAccessModule(\App\Models\User::MODULE_POSTS)) {
                     abort(403);
                 }
 
@@ -39,8 +39,8 @@ class PostController extends Controller
         $search = trim((string) $request->input('q', ''));
         $clientId = $request->integer('client_id');
 
-        if ($user?->isResponsible() && !$user?->isAdmin()) {
-            $clientIds = $user->clients()->pluck('clients.id');
+        if ($user && !$user->hasFullClientAccess()) {
+            $clientIds = $user->assignedClientIds();
             $query->whereIn('client_id', $clientIds);
         }
 
@@ -59,8 +59,8 @@ class PostController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        if ($user?->isResponsible() && !$user?->isAdmin()) {
-            $clients = $user->clients()->orderBy('name')->get();
+        if ($user && !$user->hasFullClientAccess()) {
+            $clients = Client::whereIn('id', $user->assignedClientIds())->orderBy('name')->get();
         } else {
             $clients = Client::orderBy('name')->get();
         }
@@ -191,4 +191,3 @@ class PostController extends Controller
         return redirect()->route('posts.index')->with('status', 'Puesto eliminado.');
     }
 }
-

@@ -11,79 +11,10 @@
                 <div class="p-6 text-gray-900">
                     <form method="POST" action="{{ route('workers.store') }}">
                         @csrf
-
-                        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <div class="md:col-span-2">
-                                <x-input-label for="client_id" :value="__('Cliente')" />
-                                <select id="client_id" name="client_id" class="mt-1 block w-full rounded-md border-gray-300 text-sm" required>
-                                    <option value="">{{ __('Seleccione') }}</option>
-                                    @foreach ($clients as $client)
-                                        <option value="{{ $client->id }}" @selected(old('client_id') == $client->id)>
-                                            {{ $client->name }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                                <x-input-error :messages="$errors->get('client_id')" class="mt-2" />
-                            </div>
-
-                            <div class="md:col-span-2">
-                                <x-input-label for="name" :value="__('Nombre')" />
-                                <x-text-input id="name" name="name" type="text" class="mt-1 block w-full" value="{{ old('name') }}" required />
-                                <x-input-error :messages="$errors->get('name')" class="mt-2" />
-                            </div>
-
-                            <div class="md:col-span-2">
-                                <x-input-label for="document" :value="__('Cédula')" />
-                                <x-text-input id="document" name="document" type="text" class="mt-1 block w-full" value="{{ old('document') }}" />
-                                <x-input-error :messages="$errors->get('document')" class="mt-2" />
-                            </div>
-
-                            <div>
-                                <x-input-label for="role" :value="__('Rol')" />
-                                <select id="role" name="role" class="mt-1 block w-full rounded-md border-gray-300 text-sm" required>
-                                    <option value="">{{ __('Seleccione') }}</option>
-                                    @foreach ($roles as $value => $label)
-                                        <option value="{{ $value }}" @selected(old('role') == $value)>{{ $label }}</option>
-                                    @endforeach
-                                </select>
-                                <x-input-error :messages="$errors->get('role')" class="mt-2" />
-                            </div>
-
-                            <div>
-                                <x-input-label for="responsible_user_id" :value="__('Responsable')" />
-                                <select id="responsible_user_id" name="responsible_user_id" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
-                                    <option value="">{{ __('Sin responsable') }}</option>
-                                    @foreach ($responsibles as $responsible)
-                                        <option value="{{ $responsible->id }}" @selected(old('responsible_user_id') == $responsible->id)>
-                                            {{ $responsible->name }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                                <x-input-error :messages="$errors->get('responsible_user_id')" class="mt-2" />
-                            </div>
-
-                            <div class="md:col-span-2">
-                                <x-input-label for="notes" :value="__('Notas')" />
-                                <textarea id="notes" name="notes" class="mt-1 block w-full rounded-md border-gray-300 text-sm" rows="3">{{ old('notes') }}</textarea>
-                                <x-input-error :messages="$errors->get('notes')" class="mt-2" />
-                            </div>
-                        </div>
-
-                        <div class="flex justify-end gap-2">
-                            <a href="{{ route('workers.index') }}" class="text-sm text-gray-600 hover:text-gray-900">
-                                {{ __('Cancelar') }}
-                            </a>
-                            <x-primary-button>
-                                {{ __('Guardar') }}
-                            </x-primary-button>
-                        </div>
+                        @include('workers._form')
                     </form>
                 </div>
             </div>
         </div>
     </div>
 </x-app-layout>
-
-
-
-

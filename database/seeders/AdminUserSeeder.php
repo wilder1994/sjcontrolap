@@ -15,7 +15,7 @@ class AdminUserSeeder extends Seeder
         $positions = Position::pluck('id', 'name');
         $levels = ResponsibilityLevel::pluck('id', 'level');
 
-        $admins = [
+        $users = [
             [
                 'name' => 'Wilder Rivera',
                 'email' => 'wilder.rivera@example.com',
@@ -24,7 +24,7 @@ class AdminUserSeeder extends Seeder
                 'position' => 'Gerencia General',
                 'responsibility_level' => null,
                 'is_active' => true,
-                'cost_center' => 'CC-1001',
+                'module_permissions' => null,
             ],
             [
                 'name' => 'Andres San Miguel',
@@ -34,21 +34,41 @@ class AdminUserSeeder extends Seeder
                 'position' => 'Gerencia General',
                 'responsibility_level' => null,
                 'is_active' => true,
-                'cost_center' => 'CC-1002',
+                'module_permissions' => null,
+            ],
+            [
+                'name' => 'Supervisor 1',
+                'email' => 'supervisor1@example.com',
+                'password' => '12345678',
+                'role' => 'RESPONSABLE',
+                'position' => 'Supervisor',
+                'responsibility_level' => 1,
+                'is_active' => true,
+                'module_permissions' => [User::MODULE_PATROL],
+            ],
+            [
+                'name' => 'Supervisor 2',
+                'email' => 'supervisor2@example.com',
+                'password' => '12345678',
+                'role' => 'RESPONSABLE',
+                'position' => 'Supervisor',
+                'responsibility_level' => 1,
+                'is_active' => true,
+                'module_permissions' => [User::MODULE_PATROL],
             ],
         ];
 
-        foreach ($admins as $admin) {
+        foreach ($users as $user) {
             User::updateOrCreate(
-                ['email' => $admin['email']],
+                ['email' => $user['email']],
                 [
-                    'name' => $admin['name'],
-                    'password' => Hash::make($admin['password']),
-                    'role' => $admin['role'],
-                    'position_id' => $positions[$admin['position']] ?? null,
-                    'responsibility_level_id' => $levels[$admin['responsibility_level']] ?? null,
-                    'is_active' => $admin['is_active'],
-                    'cost_center' => $admin['cost_center'],
+                    'name' => $user['name'],
+                    'password' => Hash::make($user['password']),
+                    'role' => $user['role'],
+                    'position_id' => $positions[$user['position']] ?? null,
+                    'responsibility_level_id' => $levels[$user['responsibility_level']] ?? null,
+                    'is_active' => $user['is_active'],
+                    'module_permissions' => $user['module_permissions'],
                 ]
             );
         }

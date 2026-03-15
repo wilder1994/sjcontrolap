@@ -9,12 +9,13 @@ class PostPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isAdmin() || $user->isResponsible() || $user->isAuditor();
+        return $user->canAccessModule(User::MODULE_POSTS);
     }
 
     public function view(User $user, Post $post): bool
     {
-        return $user->isAdmin() || $user->isResponsible() || $user->isAuditor();
+        return $user->canAccessModule(User::MODULE_POSTS)
+            && $user->canAccessClient($post->client_id);
     }
 
     public function create(User $user): bool
@@ -32,4 +33,3 @@ class PostPolicy
         return $user->isAdmin();
     }
 }
-

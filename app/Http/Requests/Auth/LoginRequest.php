@@ -49,6 +49,15 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        $user = Auth::user();
+        if ($user && $user->requiresWorkerAssignment() && !$user->hasWorkerAssignment()) {
+            Auth::logout();
+
+            throw ValidationException::withMessages([
+                'email' => 'Comuniquese con el administrador para asignar el empleado a este usuario.',
+            ]);
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 
@@ -83,4 +92,3 @@ class LoginRequest extends FormRequest
         return Str::transliterate(Str::lower($this->string('email')).'|'.$this->ip());
     }
 }
-

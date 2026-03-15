@@ -92,10 +92,6 @@ class WeaponInternalAssignmentController extends Controller
             $worker = Worker::findOrFail($workerId);
             $this->ensureClientMatches($user, $worker->client_id, $activeClientAssignment->client_id, $worker->name);
 
-            if (!$user->isAdmin() && $worker->responsible_user_id !== $user->id) {
-                abort(403, 'Solo puede asignar trabajadores a su cargo.');
-            }
-
             $assignment = WeaponWorkerAssignment::create([
                 'weapon_id' => $weapon->id,
                 'worker_id' => $worker->id,
@@ -171,8 +167,7 @@ class WeaponInternalAssignmentController extends Controller
             return;
         }
 
-        $inPortfolio = $user->clients()->whereKey($targetClientId)->exists();
-        if (!$inPortfolio) {
+        if (!$user->canAccessClient($targetClientId)) {
             abort(403, 'El cliente no pertenece a sus asignaciones.');
         }
     }

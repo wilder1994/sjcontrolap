@@ -1,4 +1,5 @@
 <nav x-data="{ open: false }" class="sj-nav">
+    @php($authUser = Auth::user())
     <!-- Primary Navigation Menu -->
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex justify-between h-16">
@@ -26,7 +27,7 @@
                                 {{ __('Clientes') }}
                             </x-nav-link>
                         @endcan
-                        @if (Auth::user()?->isAdmin())
+                        @if ($authUser?->isAdmin())
                             <x-nav-link :href="route('portfolios.index')" :active="request()->routeIs('portfolios.*')">
                                 {{ __('Asignaciones') }}
                             </x-nav-link>
@@ -34,10 +35,12 @@
                                 {{ __('Usuarios') }}
                             </x-nav-link>
                         @endif
-                        @if (Auth::user()?->isAdmin() || Auth::user()?->isAuditor())
+                        @if ($authUser?->canAccessModule(\App\Models\User::MODULE_REPORTS))
                             <x-nav-link :href="route('reports.index')" :active="request()->routeIs('reports.*')">
                                 {{ __('Reportes') }}
                             </x-nav-link>
+                        @endif
+                        @if ($authUser?->canAccessModule(\App\Models\User::MODULE_ALERTS))
                             <x-nav-link :href="route('alerts.documents')" :active="request()->routeIs('alerts.*')">
                                 {{ __('Alertas') }}
                             </x-nav-link>
@@ -52,10 +55,17 @@
                                 {{ __('Trabajadores') }}
                             </x-nav-link>
                         @endcan
-        @if (Auth::user()?->isAdmin() || Auth::user()?->isResponsible() || Auth::user()?->isAuditor())
+        @if ($authUser?->canAccessModule(\App\Models\User::MODULE_MAP))
             <x-nav-link :href="route('maps.index')" :active="request()->routeIs('maps.*')">
                 {{ __('Mapa') }}
             </x-nav-link>
+        @endif
+        @if ($authUser?->canAccessModule(\App\Models\User::MODULE_PATROL))
+            <x-nav-link :href="route('patrol.shifts.index')" :active="request()->routeIs('patrol.*')">
+                {{ __('Patrullaje') }}
+            </x-nav-link>
+        @endif
+        @if ($authUser?->canAccessModule(\App\Models\User::MODULE_TRANSFERS))
             <x-nav-link :href="route('transfers.index')" :active="request()->routeIs('transfers.*')">
                 {{ __('Transferencias') }}
             </x-nav-link>
@@ -135,7 +145,7 @@
                     {{ __('Clientes') }}
                 </x-responsive-nav-link>
             @endcan
-            @if (Auth::user()?->isAdmin())
+            @if ($authUser?->isAdmin())
                 <x-responsive-nav-link :href="route('portfolios.index')" :active="request()->routeIs('portfolios.*')">
                     {{ __('Asignaciones') }}
                 </x-responsive-nav-link>
@@ -143,10 +153,12 @@
                     {{ __('Usuarios') }}
                 </x-responsive-nav-link>
             @endif
-            @if (Auth::user()?->isAdmin() || Auth::user()?->isAuditor())
+            @if ($authUser?->canAccessModule(\App\Models\User::MODULE_REPORTS))
                 <x-responsive-nav-link :href="route('reports.index')" :active="request()->routeIs('reports.*')">
                     {{ __('Reportes') }}
                 </x-responsive-nav-link>
+            @endif
+            @if ($authUser?->canAccessModule(\App\Models\User::MODULE_ALERTS))
                 <x-responsive-nav-link :href="route('alerts.documents')" :active="request()->routeIs('alerts.*')">
                     {{ __('Alertas') }}
                 </x-responsive-nav-link>
@@ -161,10 +173,17 @@
                     {{ __('Trabajadores') }}
                 </x-responsive-nav-link>
             @endcan
-        @if (Auth::user()?->isAdmin() || Auth::user()?->isResponsible() || Auth::user()?->isAuditor())
+        @if ($authUser?->canAccessModule(\App\Models\User::MODULE_MAP))
             <x-responsive-nav-link :href="route('maps.index')" :active="request()->routeIs('maps.*')">
                 {{ __('Mapa') }}
             </x-responsive-nav-link>
+        @endif
+        @if ($authUser?->canAccessModule(\App\Models\User::MODULE_PATROL))
+            <x-responsive-nav-link :href="route('patrol.shifts.index')" :active="request()->routeIs('patrol.*')">
+                {{ __('Patrullaje') }}
+            </x-responsive-nav-link>
+        @endif
+        @if ($authUser?->canAccessModule(\App\Models\User::MODULE_TRANSFERS))
             <x-responsive-nav-link :href="route('transfers.index')" :active="request()->routeIs('transfers.*')">
                 {{ __('Transferencias') }}
             </x-responsive-nav-link>
@@ -206,4 +225,3 @@
         </div>
     </div>
 </nav>
-

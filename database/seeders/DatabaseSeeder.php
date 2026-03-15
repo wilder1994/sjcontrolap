@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             PositionSeeder::class,
             ResponsibilityLevelSeeder::class,
             AdminUserSeeder::class,
+            DemoPatrolSeeder::class,
         ]);
     }
 }

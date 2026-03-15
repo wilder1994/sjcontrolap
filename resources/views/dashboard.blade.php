@@ -1,4 +1,5 @@
 <x-app-layout>
+    @php($authUser = Auth::user())
     <div class="py-10">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="mb-6">
@@ -43,7 +44,7 @@
                     </a>
                 @endcan
 
-                @if (Auth::user()?->isAdmin())
+                @if ($authUser?->isAdmin())
                     <a href="{{ route('portfolios.index') }}" class="group rounded-lg border border-gray-200 bg-white p-5 shadow-sm transition hover:border-indigo-200 hover:shadow">
                         <div class="flex items-center gap-4">
                             <div class="flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-amber-600">
@@ -97,7 +98,25 @@
                     </a>
                 @endcan
 
-                @if (Auth::user()?->isAdmin() || Auth::user()?->isResponsible() || Auth::user()?->isAuditor())
+                @if ($authUser?->canAccessModule(\App\Models\User::MODULE_PATROL))
+                    <a href="{{ route('patrol.shifts.index') }}" class="group rounded-lg border border-gray-200 bg-white p-5 shadow-sm transition hover:border-indigo-200 hover:shadow">
+                        <div class="flex items-center gap-4">
+                            <div class="flex h-14 w-14 items-center justify-center rounded-full bg-orange-50 text-orange-600">
+                                <svg class="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                                    <path d="M5 18h14" />
+                                    <path d="M7 18v-6l5-3 5 3v6" />
+                                    <path d="M12 9V4" />
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="text-base font-semibold text-gray-800">{{ __('Patrullaje') }}</div>
+                                <div class="text-xs text-gray-500">{{ __('Turnos y revistas de puestos') }}</div>
+                            </div>
+                        </div>
+                    </a>
+                @endif
+
+                @if ($authUser?->canAccessModule(\App\Models\User::MODULE_TRANSFERS))
                     <a href="{{ route('transfers.index') }}" class="group rounded-lg border border-gray-200 bg-white p-5 shadow-sm transition hover:border-indigo-200 hover:shadow">
                         <div class="flex items-center gap-4">
                             <div class="flex h-14 w-14 items-center justify-center rounded-full bg-slate-50 text-slate-600">
@@ -114,7 +133,7 @@
                     </a>
                 @endif
 
-                @if (Auth::user()?->isAdmin() || Auth::user()?->isResponsible() || Auth::user()?->isAuditor())
+                @if ($authUser?->canAccessModule(\App\Models\User::MODULE_MAP))
                     <a href="{{ route('maps.index') }}" class="group rounded-lg border border-gray-200 bg-white p-5 shadow-sm transition hover:border-indigo-200 hover:shadow">
                         <div class="flex items-center gap-4">
                             <div class="flex h-14 w-14 items-center justify-center rounded-full bg-sky-50 text-sky-600">
@@ -131,7 +150,7 @@
                     </a>
                 @endif
 
-                @if (Auth::user()?->isAdmin() || Auth::user()?->isAuditor())
+                @if ($authUser?->canAccessModule(\App\Models\User::MODULE_REPORTS))
                     <a href="{{ route('reports.index') }}" class="group rounded-lg border border-gray-200 bg-white p-5 shadow-sm transition hover:border-indigo-200 hover:shadow">
                         <div class="flex items-center gap-4">
                             <div class="flex h-14 w-14 items-center justify-center rounded-full bg-sky-50 text-sky-600">
@@ -150,7 +169,7 @@
                     </a>
                 @endif
 
-                @if (Auth::user()?->isAdmin() || Auth::user()?->isAuditor())
+                @if ($authUser?->canAccessModule(\App\Models\User::MODULE_ALERTS))
                     <a href="{{ route('alerts.documents') }}" class="group rounded-lg border border-gray-200 bg-white p-5 shadow-sm transition hover:border-indigo-200 hover:shadow">
                         <div class="flex items-center gap-4">
                             <div class="flex h-14 w-14 items-center justify-center rounded-full bg-rose-50 text-rose-600">
@@ -168,7 +187,7 @@
                     </a>
                 @endif
 
-                @if (Auth::user()?->isAdmin())
+                @if ($authUser?->isAdmin())
                     <a href="{{ route('users.index') }}" class="group rounded-lg border border-gray-200 bg-white p-5 shadow-sm transition hover:border-indigo-200 hover:shadow">
                         <div class="flex items-center gap-4">
                             <div class="flex h-14 w-14 items-center justify-center rounded-full bg-purple-50 text-purple-600">
@@ -188,6 +207,4 @@
         </div>
     </div>
 </x-app-layout>
-
-
 

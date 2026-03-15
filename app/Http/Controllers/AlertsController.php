@@ -66,9 +66,8 @@ class AlertsController extends Controller
 
     private function authorizeAdmin(): void
     {
-        if (!request()->user()?->isAdmin() && !request()->user()?->isAuditor()) {
+        if (!request()->user()?->canAccessModule(\App\Models\User::MODULE_ALERTS)) {
             abort(403);
         }
     }
 }
-

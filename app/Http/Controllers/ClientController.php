@@ -19,10 +19,11 @@ class ClientController extends Controller
     {
         $user = request()->user();
 
-        if ($user->isResponsible() && !$user->isAdmin()) {
-            $clients = $user->clients()->orderBy('name')->paginate(15);
-        } else {
+        if ($user->hasFullClientAccess()) {
             $clients = Client::orderBy('name')->paginate(15);
+        } else {
+            $clientIds = $user->assignedClientIds();
+            $clients = Client::whereIn('id', $clientIds)->orderBy('name')->paginate(15);
         }
 
         return view('clients.index', compact('clients'));

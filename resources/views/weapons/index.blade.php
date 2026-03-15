@@ -1,8 +1,9 @@
 <x-app-layout>
     <x-slot name="header">
+        @php($authUser = Auth::user())
         <div class="flex items-center justify-between gap-4">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-                {{ Auth::user()->isResponsible() && !Auth::user()->isAdmin() ? __('Mis armas') : __('Armamento') }}
+                {{ $authUser?->hasFullClientAccess() ? __('Armamento') : __('Mis armas') }}
             </h2>
             <div class="flex-1 flex justify-center">
                 <div class="w-full max-w-md">
@@ -242,7 +243,6 @@
         }
     })();
 </script>
-
 
 
 

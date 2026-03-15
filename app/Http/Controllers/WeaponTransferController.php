@@ -18,10 +18,8 @@ class WeaponTransferController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
-            abort(403);
-        }
-        $canManageTransfers = $user->isAdmin() || $user->isResponsibleLevelOne();
+        $this->authorizeTransferModule($user);
+        $canManageTransfers = $this->canManageTransfers($user);
 
         $search = trim((string) $request->input('q', ''));
         $status = $request->input('status', WeaponTransfer::STATUS_PENDING);
@@ -37,7 +35,7 @@ class WeaponTransferController extends Controller
         $incomingQuery = WeaponTransfer::with(['weapon', 'fromUser', 'fromClient', 'newClient'])
             ->where('status', $status);
 
-        if ($user->isResponsible()) {
+        if (!$this->canSeeAllTransfers($user)) {
             $incomingQuery->where('to_user_id', $user->id);
         }
 
@@ -59,7 +57,7 @@ class WeaponTransferController extends Controller
         $outgoingQuery = WeaponTransfer::with(['weapon', 'toUser', 'fromClient', 'newClient'])
             ->where('status', $status);
 
-        if (!$user->isAdmin() && !$user->isAuditor()) {
+        if (!$this->canSeeAllTransfers($user)) {
             $outgoingQuery->where('requested_by', $user->id);
         }
 
@@ -83,29 +81,29 @@ class WeaponTransferController extends Controller
             'activeClientAssignment.responsible',
         ])->orderByDesc('id');
 
-        if ($user->isResponsible() && !$user->isAdmin()) {
-            $weaponsQuery->whereHas('clientAssignments', function ($assignmentQuery) use ($user) {
-                $assignmentQuery->where('responsible_user_id', $user->id)->where('is_active', true);
+        if (!$user->hasFullClientAccess()) {
+            $clientIds = $this->visibleClientIds($user);
+            $weaponsQuery->whereHas('clientAssignments', function ($assignmentQuery) use ($clientIds) {
+                $assignmentQuery->whereIn('client_id', $clientIds)->where('is_active', true);
             });
         }
 
         $weapons = $canManageTransfers ? $weaponsQuery->get() : collect();
-        $transferRecipients = User::whereIn('role', ['RESPONSABLE', 'ADMIN'])
+        $transferRecipients = $this->eligibleTransferRecipientsQuery()
             ->with(['clients:id,name'])
             ->orderBy('name')
             ->get();
-        $transferClients = Client::orderBy('name')->get(['id', 'name']);
-        $transferPosts = Post::orderBy('name')->get(['id', 'client_id', 'name']);
-        $acceptClients = $user->isAdmin()
+        $transferClients = $user->hasFullClientAccess()
+            ? Client::orderBy('name')->get(['id', 'name'])
+            : Client::whereIn('id', $this->visibleClientIds($user))->orderBy('name')->get(['id', 'name']);
+        $transferPosts = Post::whereIn('client_id', $transferClients->pluck('id'))->orderBy('name')->get(['id', 'client_id', 'name']);
+        $acceptClients = $user->hasFullClientAccess()
             ? Client::orderBy('name')->get()
-            : $user->clients()->orderBy('name')->get();
+            : Client::whereIn('id', $this->visibleClientIds($user))->orderBy('name')->get();
 
         $acceptPosts = Post::whereIn('client_id', $acceptClients->pluck('id'))->orderBy('name')->get();
 
         $acceptWorkersQuery = Worker::whereIn('client_id', $acceptClients->pluck('id'))->orderBy('name');
-        if (!$user->isAdmin()) {
-            $acceptWorkersQuery->where('responsible_user_id', $user->id);
-        }
         $acceptWorkers = $acceptWorkersQuery->get();
 
         return view('transfers.index', compact(
@@ -127,10 +125,8 @@ class WeaponTransferController extends Controller
     public function bulkStore(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
-            abort(403);
-        }
-        if (!$user->isAdmin() && !$user->isResponsibleLevelOne()) {
+        $this->authorizeTransferModule($user);
+        if (!$this->canManageTransfers($user)) {
             abort(403);
         }
 
@@ -143,7 +139,7 @@ class WeaponTransferController extends Controller
             'note' => ['nullable', 'string'],
         ]);
 
-        $toUser = User::whereIn('role', ['RESPONSABLE', 'ADMIN'])->find($data['to_user_id']);
+        $toUser = $this->eligibleTransferRecipientsQuery()->find($data['to_user_id']);
         if (!$toUser) {
             return back()->withErrors([
                 'to_user_id' => 'El destinatario no es válido.',
@@ -173,9 +169,10 @@ class WeaponTransferController extends Controller
             ->with('activeClientAssignment')
             ->whereIn('id', $data['weapon_ids']);
 
-        if ($user->isResponsible() && !$user->isAdmin()) {
-            $weaponsQuery->whereHas('clientAssignments', function ($assignmentQuery) use ($user) {
-                $assignmentQuery->where('responsible_user_id', $user->id)->where('is_active', true);
+        if (!$user->hasFullClientAccess()) {
+            $clientIds = $this->visibleClientIds($user);
+            $weaponsQuery->whereHas('clientAssignments', function ($assignmentQuery) use ($clientIds) {
+                $assignmentQuery->whereIn('client_id', $clientIds)->where('is_active', true);
             });
         }
 
@@ -252,10 +249,8 @@ class WeaponTransferController extends Controller
     public function accept(Request $request, WeaponTransfer $transfer, WeaponAssignmentService $service)
     {
         $user = $request->user();
-        if (!$user) {
-            abort(403);
-        }
-        if (!$user->isAdmin() && !$user->isResponsibleLevelOne()) {
+        $this->authorizeTransferModule($user);
+        if (!$this->canManageTransfers($user)) {
             abort(403);
         }
 
@@ -299,9 +294,6 @@ class WeaponTransferController extends Controller
             if ($worker->client_id !== $clientId) {
                 abort(422, 'El trabajador seleccionado no pertenece al cliente.');
             }
-            if (!$user->isAdmin() && $worker->responsible_user_id !== $user->id) {
-                abort(403, 'Solo puede asignar trabajadores a su cargo.');
-            }
         }
 
         DB::transaction(function () use ($transfer, $weapon, $service, $clientId, $user, $postId, $workerId) {
@@ -340,10 +332,8 @@ class WeaponTransferController extends Controller
     public function reject(Request $request, WeaponTransfer $transfer)
     {
         $user = $request->user();
-        if (!$user) {
-            abort(403);
-        }
-        if (!$user->isAdmin() && !$user->isResponsibleLevelOne()) {
+        $this->authorizeTransferModule($user);
+        if (!$this->canManageTransfers($user)) {
             abort(403);
         }
 
@@ -520,5 +510,34 @@ class WeaponTransferController extends Controller
                 'assignment_id' => $assignment->id,
             ],
         ]);
+    }
+
+    private function authorizeTransferModule(?User $user): void
+    {
+        if (!$user || !$user->canAccessModule(User::MODULE_TRANSFERS)) {
+            abort(403);
+        }
+    }
+
+    private function canManageTransfers(User $user): bool
+    {
+        return $user->isAdmin() || $user->isResponsibleLevelOne();
+    }
+
+    private function canSeeAllTransfers(User $user): bool
+    {
+        return $user->isAdmin() || $user->isAuditor();
+    }
+
+    private function visibleClientIds(User $user): array
+    {
+        return $user->assignedClientIds();
+    }
+
+    private function eligibleTransferRecipientsQuery()
+    {
+        return User::query()
+            ->eligibleOperational()
+            ->withAnyModuleAccess([User::MODULE_TRANSFERS, User::MODULE_WEAPONS]);
     }
 }

@@ -9,6 +9,22 @@
         <div class="max-w-4xl mx-auto sm:px-6 lg:px-8">
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                 <div class="p-6 text-gray-900">
+                    <div class="mb-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                        <div class="text-sm font-medium text-gray-900">{{ __('Resumen del usuario') }}</div>
+                        <div class="mt-1 text-sm text-gray-600">
+                            {{ $user->isAdmin() ? __('Administrador con acceso total.') : __('Acceso por módulos habilitados.') }}
+                        </div>
+                        @if (! $user->isAdmin())
+                            <div class="mt-3 flex flex-wrap gap-1">
+                                @foreach ($user->modulePermissions() as $module)
+                                    <span class="rounded-full bg-white px-2 py-1 text-xs text-gray-700 ring-1 ring-gray-200">
+                                        {{ \App\Models\User::moduleOptions()[$module] ?? $module }}
+                                    </span>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+
                     <form method="POST" action="{{ route('portfolios.update', $user) }}" class="space-y-4" id="portfolio-update-form">
                         @csrf
                         @method('PUT')
@@ -131,6 +147,5 @@
         });
     })();
 </script>
-
 
 

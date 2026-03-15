@@ -1,7 +1,8 @@
 @php
     $weapon = $weapon ?? null;
     $photoDescriptions = \App\Models\WeaponPhoto::DESCRIPTIONS;
-    $existingPhotos = $weapon?->photos?->keyBy('description') ?? collect();
+    $photoSourceWeapon = $photoPreviewSourceWeapon ?? $weapon;
+    $existingPhotos = $photoSourceWeapon?->photos?->keyBy('description') ?? collect();
     $photoGuidesByType = [
         'escopeta' => [
             'lado_derecho' => asset('images/weapon-guides/Escopeta lado derecho-09.svg'),
@@ -168,7 +169,7 @@
         <x-input-error :messages="$errors->get('permit_expires_at')" class="mt-2" />
     </div>
 
-    <div class="md:col-start-2 md:row-start-1 md:row-span-3 flex flex-col">
+            <div class="md:col-start-2 md:row-start-1 md:row-span-3 flex flex-col">
         <x-input-label for="permit_photo" :value="__('Foto del permiso')" />
         <label for="permit_photo" class="mt-1 block h-full cursor-pointer" data-drop-zone>
             <input id="permit_photo" name="permit_photo" type="file" accept="image/*" class="hidden" @if (!empty($requirePermitPhoto)) required @endif
@@ -196,14 +197,16 @@
     <x-input-error :messages="$errors->get('notes')" class="mt-2" />
 </div>
 
-<div class="md:col-span-2 flex justify-end gap-2">
-    <a href="{{ $cancelUrl }}" class="text-sm text-gray-600 hover:text-gray-900">
-        {{ __('Cancelar') }}
-    </a>
-    <x-primary-button>
-        {{ $submitLabel }}
-    </x-primary-button>
-</div>
+@if (empty($hideFormActions))
+    <div class="md:col-span-2 flex justify-end gap-2">
+        <a href="{{ $cancelUrl }}" class="text-sm text-gray-600 hover:text-gray-900">
+            {{ __('Cancelar') }}
+        </a>
+        <x-primary-button>
+            {{ $submitLabel }}
+        </x-primary-button>
+    </div>
+@endif
 
 <div id="image_editor_modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
     <div class="w-full max-w-3xl rounded bg-white shadow-lg">
@@ -524,6 +527,16 @@
         const permitInput = document.getElementById('permit_photo');
         const permitAlert = document.getElementById('permit_photo_alert');
 
+        const existingPermitUrl = @json($photoSourceWeapon?->permitFile ? route('weapons.permit', $photoSourceWeapon) : null);
+        const permitPreview = document.getElementById('permit_preview');
+        const permitPlaceholder = document.getElementById('permit_placeholder');
+
+        if (existingPermitUrl && permitPreview && permitPlaceholder) {
+            permitPreview.src = existingPermitUrl;
+            permitPreview.classList.remove('hidden');
+            permitPlaceholder.classList.add('hidden');
+        }
+
         if (form && permitInput && permitAlert) {
             form.addEventListener('submit', (event) => {
                 const isCreate = @json(!empty($requirePermitPhoto));
@@ -542,7 +555,5 @@
         }
     </script>
 @endpush
-
-
 
 

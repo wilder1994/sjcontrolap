@@ -26,23 +26,65 @@
                                 <tr>
                                     <th class="px-3 py-2 text-left font-medium text-gray-600">{{ __('Nombre') }}</th>
                                     <th class="px-3 py-2 text-left font-medium text-gray-600">{{ __('Correo electrónico') }}</th>
-                                    <th class="px-3 py-2 text-left font-medium text-gray-600">{{ __('Responsable') }}</th>
-                                    <th class="px-3 py-2 text-left font-medium text-gray-600">{{ __('Cargo') }}</th>
-                                    <th class="px-3 py-2 text-left font-medium text-gray-600">{{ __('Nivel de responsabilidad') }}</th>
+                                    <th class="px-3 py-2 text-left font-medium text-gray-600">{{ __('Acceso') }}</th>
+                                    <th class="px-3 py-2 text-left font-medium text-gray-600">{{ __('Trabajador') }}</th>
+                                    <th class="px-3 py-2 text-left font-medium text-gray-600">{{ __('Módulos') }}</th>
                                     <th class="px-3 py-2 text-left font-medium text-gray-600">{{ __('Clientes asignados') }}</th>
-                                    <th class="px-3 py-2 text-left font-medium text-gray-600">{{ __('Estado activo') }}</th>
+                                    <th class="px-3 py-2 text-left font-medium text-gray-600">{{ __('Estado') }}</th>
                                     <th class="px-3 py-2 text-right font-medium text-gray-600">{{ __('Acciones') }}</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-gray-200">
                                 @forelse ($users as $user)
+                                    @php
+                                        $modules = $user->modulePermissions();
+                                    @endphp
                                     <tr>
-                                        <td class="px-3 py-2">{{ $user->name }}</td>
-                                        <td class="px-3 py-2">{{ $user->email }}</td>
-                                        <td class="px-3 py-2">{{ $roles[$user->role] ?? $user->role }}</td>
-                                        <td class="px-3 py-2">{{ $user->position?->name ?? '-' }}</td>
                                         <td class="px-3 py-2">
-                                            {{ $user->responsibilityLevel?->level ? $user->responsibilityLevel->level . ' - ' . $user->responsibilityLevel->name : '-' }}
+                                            <div class="font-medium text-gray-900">{{ $user->name }}</div>
+                                            @if ($user->worker?->role)
+                                                <div class="text-xs text-gray-500">{{ $user->worker->role }}</div>
+                                            @elseif ($user->position?->name)
+                                                <div class="text-xs text-gray-500">{{ $user->position->name }}</div>
+                                            @endif
+                                        </td>
+                                        <td class="px-3 py-2">{{ $user->email }}</td>
+                                        <td class="px-3 py-2">
+                                            <div class="font-medium text-gray-900">
+                                                {{ $user->isAdmin() ? __('Administrador') : __('Personalizado') }}
+                                            </div>
+                                            @if ($user->responsibilityLevel)
+                                                <div class="text-xs text-gray-500">
+                                                    {{ __('Transferencias') }}: {{ $user->responsibilityLevel->level }} - {{ $user->responsibilityLevel->name }}
+                                                </div>
+                                            @endif
+                                        </td>
+                                        <td class="px-3 py-2">
+                                            @if ($user->worker)
+                                                <div class="font-medium text-gray-900">{{ $user->worker->name }}</div>
+                                                <div class="text-xs text-gray-500">{{ $user->worker->client?->name ?? __('Sin cliente') }}</div>
+                                            @else
+                                                <span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
+                                                    {{ $user->isAdmin() ? __('Sin vinculo') : __('Sin empleado asignado') }}
+                                                </span>
+                                            @endif
+                                        </td>
+                                        <td class="px-3 py-2">
+                                            @if ($user->isAdmin())
+                                                <span class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700">
+                                                    {{ __('Todos los módulos') }}
+                                                </span>
+                                            @elseif (!empty($modules))
+                                                <div class="flex flex-wrap gap-1">
+                                                    @foreach ($modules as $module)
+                                                        <span class="rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-700">
+                                                            {{ $moduleOptions[$module] ?? $module }}
+                                                        </span>
+                                                    @endforeach
+                                                </div>
+                                            @else
+                                                <span class="text-gray-500">-</span>
+                                            @endif
                                         </td>
                                         <td class="px-3 py-2">
                                             <button

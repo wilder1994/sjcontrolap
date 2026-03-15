@@ -9,12 +9,13 @@ class WorkerPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isAdmin() || $user->isResponsible() || $user->isAuditor();
+        return $user->canAccessModule(User::MODULE_WORKERS);
     }
 
     public function view(User $user, Worker $worker): bool
     {
-        return $user->isAdmin() || $user->isResponsible() || $user->isAuditor();
+        return $user->canAccessModule(User::MODULE_WORKERS)
+            && $user->canAccessClient($worker->client_id);
     }
 
     public function create(User $user): bool
@@ -32,4 +33,3 @@ class WorkerPolicy
         return $user->isAdmin();
     }
 }
-

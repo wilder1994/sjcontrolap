@@ -10,7 +10,7 @@ class MapController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        if (!$user || (!$user->isAdmin() && !$user->isResponsible() && !$user->isAuditor())) {
+        if (!$user || !$user->canAccessModule(\App\Models\User::MODULE_MAP)) {
             abort(403);
         }
 
@@ -20,7 +20,7 @@ class MapController extends Controller
     public function weapons(Request $request)
     {
         $user = $request->user();
-        if (!$user || (!$user->isAdmin() && !$user->isResponsible() && !$user->isAuditor())) {
+        if (!$user || !$user->canAccessModule(\App\Models\User::MODULE_MAP)) {
             abort(403);
         }
 
@@ -31,9 +31,10 @@ class MapController extends Controller
             'activeWorkerAssignment.worker.client',
         ]);
 
-        if ($user->isResponsible() && !$user->isAdmin()) {
-            $query->whereHas('clientAssignments', function ($assignmentQuery) use ($user) {
-                $assignmentQuery->where('responsible_user_id', $user->id)->where('is_active', true);
+        if (!$user->hasFullClientAccess()) {
+            $clientIds = $user->assignedClientIds();
+            $query->whereHas('clientAssignments', function ($assignmentQuery) use ($clientIds) {
+                $assignmentQuery->whereIn('client_id', $clientIds)->where('is_active', true);
             });
         }
 
@@ -82,4 +83,3 @@ class MapController extends Controller
         return response()->json($data);
     }
 }
-

@@ -26,9 +26,10 @@ class WeaponController extends Controller
         $user = $request->user();
         $search = trim((string) $request->input('q', ''));
 
-        if ($user->isResponsible() && !$user->isAdmin()) {
-            $query->whereHas('clientAssignments', function ($assignmentQuery) use ($user) {
-                $assignmentQuery->where('responsible_user_id', $user->id)->where('is_active', true);
+        if (!$user->hasFullClientAccess()) {
+            $clientIds = $user->assignedClientIds();
+            $query->whereHas('clientAssignments', function ($assignmentQuery) use ($clientIds) {
+                $assignmentQuery->whereIn('client_id', $clientIds)->where('is_active', true);
             });
         }
 
@@ -212,6 +213,8 @@ class WeaponController extends Controller
 
     public function show(Weapon $weapon)
     {
+        $user = request()->user();
+
         $weapon->load([
             'photos' => function ($query) {
                 $query->orderBy('id');
@@ -229,18 +232,15 @@ class WeaponController extends Controller
             'activeWorkerAssignment.worker',
         ]);
         $ownershipTypes = $this->ownershipOptions();
-        $responsibles = collect();
         $posts = collect();
         $workers = collect();
         $clientOptions = collect();
         $clientResponsibleMap = [];
 
-        if (request()->user()?->isAdmin()) {
-            $responsibles = \App\Models\User::whereIn('role', ['RESPONSABLE', 'ADMIN'])->orderBy('name')->get();
+        if ($user?->isAdmin()) {
             $clientOptions = Client::orderBy('name')->get();
-        } elseif (request()->user()?->isResponsible()) {
-            $responsibles = collect([request()->user()]);
-            $clientOptions = request()->user()?->clients()->orderBy('name')->get() ?? collect();
+        } elseif ($user?->canAccessModule(\App\Models\User::MODULE_WEAPONS)) {
+            $clientOptions = Client::whereIn('id', $user->assignedClientIds())->orderBy('name')->get();
         }
 
         if ($clientOptions->isNotEmpty()) {
@@ -248,8 +248,7 @@ class WeaponController extends Controller
                 ->whereIn('id', $clientOptions->pluck('id'))
                 ->with([
                     'users' => function ($query) {
-                        $query->whereIn('role', ['RESPONSABLE', 'ADMIN'])
-                            ->orderByRaw("CASE WHEN role = 'RESPONSABLE' THEN 0 WHEN role = 'ADMIN' THEN 1 ELSE 2 END")
+                        $query->withAnyModuleAccess([\App\Models\User::MODULE_WEAPONS, \App\Models\User::MODULE_CLIENTS])
                             ->orderBy('name');
                     },
                 ])
@@ -268,18 +267,14 @@ class WeaponController extends Controller
 
         $activeClientId = $weapon->activeClientAssignment?->client_id;
         if ($activeClientId) {
-            if (request()->user()?->isAdmin()) {
+            if ($user?->isAdmin()) {
                 $posts = \App\Models\Post::where('client_id', $activeClientId)->orderBy('name')->get();
                 $workers = \App\Models\Worker::where('client_id', $activeClientId)->orderBy('name')->get();
-            } elseif (request()->user()?->isResponsible()) {
-                $inPortfolio = request()->user()?->clients()->whereKey($activeClientId)->exists() ?? false;
-                if ($inPortfolio) {
-                    $posts = \App\Models\Post::where('client_id', $activeClientId)->orderBy('name')->get();
-                    $workers = \App\Models\Worker::where('client_id', $activeClientId)
-                        ->where('responsible_user_id', request()->user()?->id)
-                        ->orderBy('name')
-                        ->get();
-                }
+            } elseif ($user?->canAccessClient($activeClientId)) {
+                $posts = \App\Models\Post::where('client_id', $activeClientId)->orderBy('name')->get();
+                $workers = \App\Models\Worker::where('client_id', $activeClientId)
+                    ->orderBy('name')
+                    ->get();
             }
         }
 
@@ -291,7 +286,7 @@ class WeaponController extends Controller
                 ->values()
         );
 
-        return view('weapons.show', compact('weapon', 'ownershipTypes', 'responsibles', 'posts', 'workers', 'clientOptions', 'clientResponsibleMap'));
+        return view('weapons.show', compact('weapon', 'ownershipTypes', 'posts', 'workers', 'clientOptions', 'clientResponsibleMap'));
     }
 
     public function permitPhoto(Weapon $weapon)

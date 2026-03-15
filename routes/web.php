@@ -14,6 +14,12 @@ use App\Http\Controllers\WeaponInternalAssignmentController;
 use App\Http\Controllers\WeaponPhotoController;
 use App\Http\Controllers\WeaponTransferController;
 use App\Http\Controllers\MapController;
+use App\Http\Controllers\PatrolGuardReviewController;
+use App\Http\Controllers\PatrolShiftController;
+use App\Http\Controllers\PatrolShiftLocationController;
+use App\Http\Controllers\PatrolVisitController;
+use App\Http\Controllers\PatrolVisitTaskController;
+use App\Http\Controllers\PatrolWeaponReviewController;
 use App\Http\Controllers\GeocodingController;
 use App\Http\Controllers\WorkerController;
 use Illuminate\Http\Request;
@@ -111,6 +117,22 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/alerts/documents', [AlertsController::class, 'documents'])->name('alerts.documents');
     Route::post('/alerts/documents/download', [AlertsController::class, 'downloadBatch'])->name('alerts.documents.download');
+
+    Route::get('/patrol/shifts', [PatrolShiftController::class, 'index'])->name('patrol.shifts.index');
+    Route::post('/patrol/motorcycle', [PatrolShiftController::class, 'storeMotorcycle'])->name('patrol.motorcycle.store');
+    Route::get('/patrol/shifts/create', [PatrolShiftController::class, 'create'])->name('patrol.shifts.create');
+    Route::post('/patrol/shifts', [PatrolShiftController::class, 'store'])->name('patrol.shifts.store');
+    Route::get('/patrol/shifts/{shift}', [PatrolShiftController::class, 'show'])->name('patrol.shifts.show');
+    Route::patch('/patrol/shifts/{shift}/close', [PatrolShiftController::class, 'close'])->name('patrol.shifts.close');
+    Route::post('/patrol/shifts/{shift}/locations', [PatrolShiftLocationController::class, 'store'])->name('patrol.shifts.locations.store');
+
+    Route::post('/patrol/shifts/{shift}/visits', [PatrolVisitController::class, 'store'])->name('patrol.visits.store');
+    Route::get('/patrol/visits/{visit}', [PatrolVisitController::class, 'show'])->name('patrol.visits.show');
+    Route::patch('/patrol/visits/{visit}/close', [PatrolVisitController::class, 'close'])->name('patrol.visits.close');
+    Route::post('/patrol/visits/{visit}/guards', [PatrolGuardReviewController::class, 'store'])->name('patrol.guard_reviews.store');
+    Route::post('/patrol/visits/{visit}/tasks', [PatrolVisitTaskController::class, 'store'])->name('patrol.tasks.store');
+    Route::get('/patrol/visits/{visit}/weapon-reviews/create', [PatrolWeaponReviewController::class, 'create'])->name('patrol.weapon_reviews.create');
+    Route::post('/patrol/visits/{visit}/weapon-reviews', [PatrolWeaponReviewController::class, 'store'])->name('patrol.weapon_reviews.store');
 });
 
 require __DIR__.'/auth.php';

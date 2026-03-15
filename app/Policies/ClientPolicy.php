@@ -9,20 +9,13 @@ class ClientPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isAdmin() || $user->isResponsible() || $user->isAuditor();
+        return $user->canAccessModule(User::MODULE_CLIENTS);
     }
 
     public function view(User $user, Client $client): bool
     {
-        if ($user->isAdmin() || $user->isAuditor()) {
-            return true;
-        }
-
-        if ($user->isResponsible()) {
-            return $user->clients()->whereKey($client->id)->exists();
-        }
-
-        return false;
+        return $user->canAccessModule(User::MODULE_CLIENTS)
+            && $user->canAccessClient($client->id);
     }
 
     public function create(User $user): bool
@@ -40,4 +33,3 @@ class ClientPolicy
         return $user->isAdmin();
     }
 }
-

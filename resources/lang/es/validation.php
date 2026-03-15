@@ -176,8 +176,6 @@ return [
         'position_id' => 'cargo',
         'responsibility_level_id' => 'nivel de responsabilidad',
         'is_active' => 'estado activo',
-        'cost_center' => 'centro de costo',
     ],
 ];
-
 

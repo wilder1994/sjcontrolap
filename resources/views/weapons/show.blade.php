@@ -27,10 +27,10 @@
 
             @include('weapons.partials.details')
 
-            @if (Auth::user()->isAdmin() || Auth::user()->isResponsible())
+            @can('assignToClient', $weapon)
                 @include('weapons.partials.assignment_client')
                 @include('weapons.partials.assignment_internal')
-            @endif
+            @endcan
 
 
             @include('weapons.partials.photos')
@@ -39,7 +39,6 @@
         </div>
     </div>
 </x-app-layout>
-
 
 
 

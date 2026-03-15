@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\Client;
 use App\Models\AuditLog;
+use App\Models\Post;
 use App\Models\User;
 use App\Models\Worker;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class WorkerController extends Controller
 {
@@ -17,7 +20,7 @@ class WorkerController extends Controller
             $action = $request->route()?->getActionMethod();
 
             if ($action === 'index') {
-                if (!$user?->isAdmin() && !$user?->isResponsible() && !$user?->isAuditor()) {
+                if (!$user?->canAccessModule(\App\Models\User::MODULE_WORKERS)) {
                     abort(403);
                 }
 
@@ -34,15 +37,15 @@ class WorkerController extends Controller
 
     public function index(Request $request)
     {
-        $query = Worker::with(['client', 'responsible']);
+        $query = Worker::with(['client', 'responsible', 'activePostAssignment.post', 'user']);
         $user = $request->user();
         $search = trim((string) $request->input('q', ''));
         $clientId = $request->integer('client_id');
         $role = $request->input('role');
         $responsibleId = $request->integer('responsible_user_id');
 
-        if ($user?->isResponsible() && !$user?->isAdmin()) {
-            $clientIds = $user->clients()->pluck('clients.id');
+        if ($user && !$user->hasFullClientAccess()) {
+            $clientIds = $user->assignedClientIds();
             $query->whereIn('client_id', $clientIds);
         }
 
@@ -66,12 +69,12 @@ class WorkerController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        if ($user?->isResponsible() && !$user?->isAdmin()) {
-            $clients = $user->clients()->orderBy('name')->get();
+        if ($user && !$user->hasFullClientAccess()) {
+            $clients = Client::whereIn('id', $user->assignedClientIds())->orderBy('name')->get();
             $responsibles = collect([$user]);
         } else {
             $clients = Client::orderBy('name')->get();
-            $responsibles = User::where('role', 'RESPONSABLE')->orderBy('name')->get();
+            $responsibles = User::eligibleOperational()->orderBy('name')->get();
         }
         $roles = $this->roleOptions();
 
@@ -81,10 +84,11 @@ class WorkerController extends Controller
     public function create()
     {
         $clients = Client::orderBy('name')->get();
-        $responsibles = User::where('role', 'RESPONSABLE')->orderBy('name')->get();
+        $responsibles = User::eligibleOperational()->orderBy('name')->get();
+        $posts = Post::with('client')->orderBy('name')->get();
         $roles = $this->roleOptions();
 
-        return view('workers.create', compact('clients', 'responsibles', 'roles'));
+        return view('workers.create', compact('clients', 'responsibles', 'posts', 'roles'));
     }
 
     public function store(Request $request)
@@ -96,9 +100,20 @@ class WorkerController extends Controller
             'role' => ['required', 'in:' . implode(',', array_keys($this->roleOptions()))],
             'responsible_user_id' => ['nullable', 'exists:users,id'],
             'notes' => ['nullable', 'string'],
+            'assigned_post_id' => ['nullable', 'exists:posts,id'],
+            'assignment_shift_name' => ['nullable', 'string', 'max:100'],
+            'assignment_start_at' => ['nullable', 'date'],
+            'assignment_notes' => ['nullable', 'string'],
         ]);
 
-        $worker = Worker::create($data);
+        $this->validateOperationalAssignment($data);
+
+        $worker = DB::transaction(function () use ($data, $request) {
+            $worker = Worker::create($this->extractWorkerData($data));
+            $this->syncOperationalAssignment($worker, $data, $request->user()?->id);
+
+            return $worker;
+        });
 
         AuditLog::create([
             'user_id' => $request->user()?->id,
@@ -106,7 +121,10 @@ class WorkerController extends Controller
             'auditable_type' => Worker::class,
             'auditable_id' => $worker->id,
             'before' => null,
-            'after' => $worker->only(['client_id', 'name', 'document', 'role', 'responsible_user_id']),
+            'after' => array_merge(
+                $worker->only(['client_id', 'name', 'document', 'role', 'responsible_user_id']),
+                ['assigned_post_id' => $worker->activePostAssignment?->post_id]
+            ),
         ]);
 
         return redirect()->route('workers.index')->with('status', 'Trabajador creado.');
@@ -115,10 +133,12 @@ class WorkerController extends Controller
     public function edit(Worker $worker)
     {
         $clients = Client::orderBy('name')->get();
-        $responsibles = User::where('role', 'RESPONSABLE')->orderBy('name')->get();
+        $responsibles = User::eligibleOperational()->orderBy('name')->get();
+        $posts = Post::with('client')->orderBy('name')->get();
         $roles = $this->roleOptions();
+        $worker->load('activePostAssignment.post');
 
-        return view('workers.edit', compact('worker', 'clients', 'responsibles', 'roles'));
+        return view('workers.edit', compact('worker', 'clients', 'responsibles', 'posts', 'roles'));
     }
 
     public function update(Request $request, Worker $worker)
@@ -130,10 +150,24 @@ class WorkerController extends Controller
             'role' => ['required', 'in:' . implode(',', array_keys($this->roleOptions()))],
             'responsible_user_id' => ['nullable', 'exists:users,id'],
             'notes' => ['nullable', 'string'],
+            'assigned_post_id' => ['nullable', 'exists:posts,id'],
+            'assignment_shift_name' => ['nullable', 'string', 'max:100'],
+            'assignment_start_at' => ['nullable', 'date'],
+            'assignment_notes' => ['nullable', 'string'],
         ]);
 
-        $before = $worker->only(['client_id', 'name', 'document', 'role', 'responsible_user_id', 'notes']);
-        $worker->update($data);
+        $this->validateOperationalAssignment($data);
+
+        $before = array_merge(
+            $worker->only(['client_id', 'name', 'document', 'role', 'responsible_user_id', 'notes']),
+            ['assigned_post_id' => $worker->activePostAssignment?->post_id]
+        );
+
+        DB::transaction(function () use ($worker, $data, $request) {
+            $worker->update($this->extractWorkerData($data));
+            $this->syncOperationalAssignment($worker, $data, $request->user()?->id);
+        });
+        $worker->load('activePostAssignment');
 
         AuditLog::create([
             'user_id' => $request->user()?->id,
@@ -141,7 +175,10 @@ class WorkerController extends Controller
             'auditable_type' => Worker::class,
             'auditable_id' => $worker->id,
             'before' => $before,
-            'after' => $worker->only(['client_id', 'name', 'document', 'role', 'responsible_user_id', 'notes']),
+            'after' => array_merge(
+                $worker->only(['client_id', 'name', 'document', 'role', 'responsible_user_id', 'notes']),
+                ['assigned_post_id' => $worker->activePostAssignment?->post_id]
+            ),
         ]);
 
         return redirect()->route('workers.index')->with('status', 'Trabajador actualizado.');
@@ -168,7 +205,90 @@ class WorkerController extends Controller
         return [
             Worker::ROLE_ESCOLTA => 'Escolta',
             Worker::ROLE_SUPERVISOR => 'Supervisor',
+            Worker::ROLE_GUARDA => 'Guarda',
+            Worker::ROLE_OMT => 'OMT',
         ];
     }
-}
 
+    private function extractWorkerData(array $data): array
+    {
+        return collect($data)->only([
+            'client_id',
+            'name',
+            'document',
+            'role',
+            'responsible_user_id',
+            'notes',
+        ])->all();
+    }
+
+    private function validateOperationalAssignment(array $data): void
+    {
+        $operationalRoles = [Worker::ROLE_GUARDA, Worker::ROLE_OMT];
+        $assignedPostId = $data['assigned_post_id'] ?? null;
+
+        if ($assignedPostId && !in_array($data['role'], $operationalRoles, true)) {
+            throw ValidationException::withMessages([
+                'assigned_post_id' => 'Solo los trabajadores con rol Guarda u OMT pueden asignarse a un puesto.',
+            ]);
+        }
+
+        if (!$assignedPostId) {
+            return;
+        }
+
+        $post = Post::query()->find($assignedPostId);
+
+        if (!$post || (int) $post->client_id !== (int) $data['client_id']) {
+            throw ValidationException::withMessages([
+                'assigned_post_id' => 'El puesto seleccionado no pertenece al mismo cliente del trabajador.',
+            ]);
+        }
+    }
+
+    private function syncOperationalAssignment(Worker $worker, array $data, ?int $assignedBy): void
+    {
+        $assignedPostId = $data['assigned_post_id'] ?? null;
+        $activeAssignments = $worker->postAssignments()->where('is_active', true);
+        $today = now()->toDateString();
+
+        if (!$assignedPostId || !in_array($worker->role, [Worker::ROLE_GUARDA, Worker::ROLE_OMT], true)) {
+            $activeAssignments->get()->each(function ($assignment) use ($today) {
+                $assignment->update([
+                    'is_active' => false,
+                    'end_at' => $assignment->end_at ?? $today,
+                ]);
+            });
+
+            return;
+        }
+
+        $currentAssignment = $activeAssignments->first();
+
+        if ($currentAssignment && (int) $currentAssignment->post_id !== (int) $assignedPostId) {
+            $currentAssignment->update([
+                'is_active' => false,
+                'end_at' => $currentAssignment->end_at ?? $today,
+            ]);
+            $currentAssignment = null;
+        }
+
+        $assignmentData = [
+            'post_id' => $assignedPostId,
+            'shift_name' => $data['assignment_shift_name'] ?? null,
+            'start_at' => $data['assignment_start_at'] ?? $today,
+            'end_at' => null,
+            'is_active' => true,
+            'notes' => $data['assignment_notes'] ?? null,
+            'assigned_by' => $assignedBy,
+        ];
+
+        if ($currentAssignment) {
+            $currentAssignment->update($assignmentData);
+
+            return;
+        }
+
+        $worker->postAssignments()->create($assignmentData);
+    }
+}

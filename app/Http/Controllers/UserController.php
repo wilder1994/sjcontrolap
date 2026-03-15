@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Position;
 use App\Models\ResponsibilityLevel;
 use App\Models\User;
+use App\Models\Worker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
@@ -24,44 +25,81 @@ class UserController extends Controller
 
     public function index()
     {
-        $users = User::with(['position', 'responsibilityLevel', 'clients'])
+        $users = User::with(['position', 'responsibilityLevel', 'clients', 'worker.client'])
             ->orderBy('name')
             ->paginate(15)
             ->withQueryString();
-        $roles = $this->roleOptions();
+        $moduleOptions = User::moduleOptions();
 
-        return view('users.index', compact('users', 'roles'));
+        return view('users.index', compact('users', 'moduleOptions'));
     }
 
     public function create()
     {
-        $roles = $this->roleOptions();
         $positions = Position::orderBy('name')->get();
         $responsibilityLevels = ResponsibilityLevel::whereIn('level', [1, 2])->orderBy('level')->get();
+        $workers = $this->availableWorkers();
+        $moduleOptions = User::moduleOptions();
 
-        return view('users.create', compact('roles', 'positions', 'responsibilityLevels'));
+        return view('users.create', compact('positions', 'responsibilityLevels', 'workers', 'moduleOptions'));
     }
 
     public function store(Request $request)
     {
+        $moduleKeys = array_keys(User::moduleOptions());
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
-            'role' => ['required', 'in:' . implode(',', array_keys($this->roleOptions()))],
+            'access_profile' => ['required', 'in:admin,custom'],
             'position_id' => ['nullable', 'exists:positions,id'],
             'responsibility_level_id' => ['nullable', 'exists:responsibility_levels,id'],
+            'worker_id' => ['nullable', 'exists:workers,id', 'unique:users,worker_id'],
             'is_active' => ['required', 'boolean'],
-            'cost_center' => ['nullable', 'string', 'max:100'],
+            'module_permissions' => ['nullable', 'array'],
+            'module_permissions.*' => ['string', 'in:' . implode(',', $moduleKeys)],
         ]);
 
-        if ($data['role'] === 'RESPONSABLE' && empty($data['responsibility_level_id'])) {
+        if ($data['access_profile'] === 'custom' && empty($data['module_permissions'])) {
             return back()
-                ->withErrors(['responsibility_level_id' => 'Seleccione el nivel de responsabilidad para el responsable.'])
+                ->withErrors(['module_permissions' => 'Seleccione al menos un modulo para este usuario.'])
                 ->withInput();
         }
 
+        if ($data['access_profile'] === 'custom' && empty($data['worker_id'])) {
+            return back()
+                ->withErrors(['worker_id' => 'Debe vincular un trabajador para crear este usuario.'])
+                ->withInput();
+        }
+
+        if (
+            $data['access_profile'] === 'custom'
+            && in_array(User::MODULE_TRANSFERS, $data['module_permissions'] ?? [], true)
+            && empty($data['responsibility_level_id'])
+        ) {
+            return back()
+                ->withErrors(['responsibility_level_id' => 'Seleccione el nivel de responsabilidad para usuarios con transferencias.'])
+                ->withInput();
+        }
+
+        $data['role'] = $data['access_profile'] === 'admin' ? 'ADMIN' : 'RESPONSABLE';
+        $data['module_permissions'] = $data['access_profile'] === 'admin'
+            ? null
+            : array_values(array_intersect($data['module_permissions'] ?? [], $moduleKeys));
+
+        if ($data['access_profile'] === 'admin') {
+            $data['responsibility_level_id'] = null;
+            $data['worker_id'] = null;
+        } elseif (!in_array(User::MODULE_TRANSFERS, $data['module_permissions'], true)) {
+            $data['responsibility_level_id'] = null;
+        }
+
+        if ($data['access_profile'] === 'custom') {
+            $data['position_id'] = null;
+        }
+
         $data['password'] = Hash::make($data['password']);
+        unset($data['access_profile']);
 
         $user = User::create($data);
 
@@ -71,7 +109,7 @@ class UserController extends Controller
             'auditable_type' => User::class,
             'auditable_id' => $user->id,
             'before' => null,
-            'after' => $user->only(['name', 'email', 'role', 'position_id', 'responsibility_level_id', 'is_active']),
+            'after' => $user->only(['name', 'email', 'role', 'position_id', 'responsibility_level_id', 'worker_id', 'is_active', 'module_permissions']),
         ]);
 
         return redirect()->route('users.index')->with('status', 'Usuario creado.');
@@ -79,30 +117,66 @@ class UserController extends Controller
 
     public function edit(User $user)
     {
-        $roles = $this->roleOptions();
         $positions = Position::orderBy('name')->get();
         $responsibilityLevels = ResponsibilityLevel::whereIn('level', [1, 2])->orderBy('level')->get();
+        $workers = $this->availableWorkers($user);
+        $moduleOptions = User::moduleOptions();
 
-        return view('users.edit', compact('user', 'roles', 'positions', 'responsibilityLevels'));
+        return view('users.edit', compact('user', 'positions', 'responsibilityLevels', 'workers', 'moduleOptions'));
     }
 
     public function update(Request $request, User $user)
     {
+        $moduleKeys = array_keys(User::moduleOptions());
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email,' . $user->id],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
-            'role' => ['required', 'in:' . implode(',', array_keys($this->roleOptions()))],
+            'access_profile' => ['required', 'in:admin,custom'],
             'position_id' => ['nullable', 'exists:positions,id'],
             'responsibility_level_id' => ['nullable', 'exists:responsibility_levels,id'],
+            'worker_id' => ['nullable', 'exists:workers,id', 'unique:users,worker_id,' . $user->id],
             'is_active' => ['required', 'boolean'],
-            'cost_center' => ['nullable', 'string', 'max:100'],
+            'module_permissions' => ['nullable', 'array'],
+            'module_permissions.*' => ['string', 'in:' . implode(',', $moduleKeys)],
         ]);
 
-        if ($data['role'] === 'RESPONSABLE' && empty($data['responsibility_level_id'])) {
+        if ($data['access_profile'] === 'custom' && empty($data['module_permissions'])) {
             return back()
-                ->withErrors(['responsibility_level_id' => 'Seleccione el nivel de responsabilidad para el responsable.'])
+                ->withErrors(['module_permissions' => 'Seleccione al menos un modulo para este usuario.'])
                 ->withInput();
+        }
+
+        if ($data['access_profile'] === 'custom' && empty($data['worker_id'])) {
+            return back()
+                ->withErrors(['worker_id' => 'Debe vincular un trabajador para este usuario.'])
+                ->withInput();
+        }
+
+        if (
+            $data['access_profile'] === 'custom'
+            && in_array(User::MODULE_TRANSFERS, $data['module_permissions'] ?? [], true)
+            && empty($data['responsibility_level_id'])
+        ) {
+            return back()
+                ->withErrors(['responsibility_level_id' => 'Seleccione el nivel de responsabilidad para usuarios con transferencias.'])
+                ->withInput();
+        }
+
+        $data['role'] = $data['access_profile'] === 'admin' ? 'ADMIN' : 'RESPONSABLE';
+        $data['module_permissions'] = $data['access_profile'] === 'admin'
+            ? null
+            : array_values(array_intersect($data['module_permissions'] ?? [], $moduleKeys));
+
+        if ($data['access_profile'] === 'admin') {
+            $data['responsibility_level_id'] = null;
+            $data['worker_id'] = null;
+        } elseif (!in_array(User::MODULE_TRANSFERS, $data['module_permissions'], true)) {
+            $data['responsibility_level_id'] = null;
+        }
+
+        if ($data['access_profile'] === 'custom') {
+            $data['position_id'] = null;
         }
 
         if (empty($data['password'])) {
@@ -111,7 +185,8 @@ class UserController extends Controller
             $data['password'] = Hash::make($data['password']);
         }
 
-        $before = $user->only(['name', 'email', 'role', 'position_id', 'responsibility_level_id', 'is_active']);
+        $before = $user->only(['name', 'email', 'role', 'position_id', 'responsibility_level_id', 'worker_id', 'is_active', 'module_permissions']);
+        unset($data['access_profile']);
         $user->update($data);
 
         AuditLog::create([
@@ -120,7 +195,7 @@ class UserController extends Controller
             'auditable_type' => User::class,
             'auditable_id' => $user->id,
             'before' => $before,
-            'after' => $user->only(['name', 'email', 'role', 'position_id', 'responsibility_level_id', 'is_active']),
+            'after' => $user->only(['name', 'email', 'role', 'position_id', 'responsibility_level_id', 'worker_id', 'is_active', 'module_permissions']),
         ]);
 
         return redirect()->route('users.index')->with('status', 'Usuario actualizado.');
@@ -167,12 +242,18 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('status', 'Usuario eliminado.');
     }
 
-    private function roleOptions(): array
+    private function availableWorkers(?User $user = null)
     {
-        return [
-            'ADMIN' => 'Administrador',
-            'RESPONSABLE' => 'Responsable',
-            'AUDITOR' => 'Auditor',
-        ];
+        return Worker::query()
+            ->with(['client', 'user'])
+            ->where(function ($query) use ($user) {
+                $query->whereDoesntHave('user');
+
+                if ($user?->worker_id) {
+                    $query->orWhereKey($user->worker_id);
+                }
+            })
+            ->orderBy('name')
+            ->get();
     }
 }

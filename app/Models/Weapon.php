@@ -83,5 +83,14 @@ class Weapon extends Model
     {
         return $this->belongsTo(File::class, 'permit_file_id');
     }
-}
 
+    public function patrolTasks()
+    {
+        return $this->hasMany(PatrolVisitTask::class);
+    }
+
+    public function patrolWeaponReviews()
+    {
+        return $this->hasMany(PatrolWeaponReview::class);
+    }
+}

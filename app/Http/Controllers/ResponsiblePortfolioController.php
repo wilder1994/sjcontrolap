@@ -13,24 +13,21 @@ class ResponsiblePortfolioController extends Controller
 {
     public function index()
     {
-        $user = request()->user();
-        if (!$user || !$user->isAdmin()) {
-            abort(403);
-        }
+        $this->authorizeAdmin();
 
-        $responsibles = User::whereIn('role', ['RESPONSABLE', 'ADMIN'])->orderBy('name')->get();
+        $responsibles = $this->portfolioUsersQuery()
+            ->with('worker')
+            ->orderBy('name')
+            ->get();
 
         return view('portfolios.index', compact('responsibles'));
     }
 
     public function edit(User $user)
     {
-        $authUser = request()->user();
-        if (!$authUser || !$authUser->isAdmin()) {
-            abort(403);
-        }
+        $this->authorizeAdmin();
 
-        if (!$user->isResponsible() && !$user->isAdmin()) {
+        if (!$this->canManagePortfolioUser($user)) {
             abort(404);
         }
 
@@ -43,7 +40,10 @@ class ResponsiblePortfolioController extends Controller
             ->groupBy('client_id')
             ->pluck('total', 'client_id')
             ->all();
-        $responsibles = User::whereIn('role', ['RESPONSABLE', 'ADMIN'])->orderBy('name')->get();
+        $responsibles = $this->portfolioUsersQuery()
+            ->with('worker')
+            ->orderBy('name')
+            ->get();
 
         return view('portfolios.edit', compact('user', 'clients', 'assigned', 'blockedClientCounts', 'responsibles'));
     }
@@ -51,11 +51,9 @@ class ResponsiblePortfolioController extends Controller
     public function update(Request $request, User $user)
     {
         $authUser = $request->user();
-        if (!$authUser || !$authUser->isAdmin()) {
-            abort(403);
-        }
+        $this->authorizeAdmin($authUser);
 
-        if (!$user->isResponsible() && !$user->isAdmin()) {
+        if (!$this->canManagePortfolioUser($user)) {
             abort(404);
         }
 
@@ -116,11 +114,9 @@ class ResponsiblePortfolioController extends Controller
     public function transfer(Request $request, User $user)
     {
         $authUser = $request->user();
-        if (!$authUser || !$authUser->isAdmin()) {
-            abort(403);
-        }
+        $this->authorizeAdmin($authUser);
 
-        if (!$user->isResponsible() && !$user->isAdmin()) {
+        if (!$this->canManagePortfolioUser($user)) {
             abort(404);
         }
 
@@ -130,7 +126,7 @@ class ResponsiblePortfolioController extends Controller
             'clients.*' => ['exists:clients,id'],
         ]);
 
-        $toUser = User::whereIn('role', ['RESPONSABLE', 'ADMIN'])->find($data['to_user_id']);
+        $toUser = $this->portfolioUsersQuery()->find($data['to_user_id']);
         if (!$toUser) {
             return back()->withErrors(['to_user_id' => 'El usuario destino no es válido.']);
         }
@@ -199,5 +195,35 @@ class ResponsiblePortfolioController extends Controller
         });
 
         return redirect()->route('portfolios.index')->with('status', 'Asignaciones transferidas.');
+    }
+
+    private function canManagePortfolioUser(User $user): bool
+    {
+        return $user->isAdmin()
+            || $user->canAccessModule(User::MODULE_CLIENTS)
+            || $user->canAccessModule(User::MODULE_WEAPONS)
+            || $user->canAccessModule(User::MODULE_PATROL)
+            || $user->canAccessModule(User::MODULE_TRANSFERS);
+    }
+
+    private function authorizeAdmin(?User $user = null): void
+    {
+        $user = $user ?? request()->user();
+
+        if (!$user || !$user->isAdmin()) {
+            abort(403);
+        }
+    }
+
+    private function portfolioUsersQuery()
+    {
+        return User::query()
+            ->eligibleOperational()
+            ->withAnyModuleAccess([
+                User::MODULE_CLIENTS,
+                User::MODULE_WEAPONS,
+                User::MODULE_PATROL,
+                User::MODULE_TRANSFERS,
+            ]);
     }
 }
